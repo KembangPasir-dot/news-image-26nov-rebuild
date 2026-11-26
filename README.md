@@ -1,5 +1,10 @@
 # THE WORLD IN ONE DAY — 26 November 2026
 
+[![make.fun](https://make.fun/badge/news-image-20261126.svg)](https://make.fun/bounty/news-image-20261126)
+[![Rank](https://make.fun/badge/KembangPasir-dot/news-image-26nov-rebuild/rank.svg)](https://make.fun/bounty/news-image-20261126)
+[![Reward](https://make.fun/badge/KembangPasir-dot/news-image-26nov-rebuild/reward.svg)](https://make.fun/bounty/news-image-20261126)
+
+
 [![make.fun bounty](https://img.shields.io/badge/make.fun-news--image--20261126-E4572E)](https://make.fun/bounty/news-image-20261126)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-2E6FB7.svg)](https://www.python.org/)
