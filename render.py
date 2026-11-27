@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -18,10 +19,11 @@ NAVY = "#14243E"
 GOLD = "#E9A426"
 TEXT_DARK = "#1A1E26"
 TEXT_MUTED = "#4A5260"
-MAP_SEA = "#BFD9E8"
+MAP_SEA = "#173A56"
 MAP_LAND = "#D8CDB4"
-MAP_BORDER = "#9C9076"
-MAP_GRID = "#AEC9D9"
+MAP_BORDER = "#D6C8A8"
+MAP_COAST = "#817252"
+MAP_GRID = "#4A6D85"
 
 REGION_COLORS = {
     "Americas": "#E4572E",
@@ -614,6 +616,7 @@ def render() -> None:
     f_footer_b = load_font(FONT_SANS_BOLD_PATHS, 9.2)
     f_badge = load_font(FONT_SANS_BOLD_PATHS, 9)
     f_dot = load_font(FONT_SANS_BOLD_PATHS, 8)
+    f_map_dot = load_font(FONT_SANS_BOLD_PATHS, 10)
 
     # 1. MASTHEAD (0..96)
     draw.rectangle([0, 0, W, 96], fill=NAVY)
@@ -810,9 +813,12 @@ def render() -> None:
         draw.text((tx1 - 1 - sw, ty1 - 12), status, font=f_tag, fill="#FFFFFF")
 
     # 7. BOTTOM SPLIT (690..950)
-    # LEFT: WHERE IT HAPPENED world map (x 12..594, y 692..946)
+    # LEFT: WHERE IT HAPPENED world map and region counts (x 12..594, y 692..946)
     draw.text((12, 693), "WHERE IT HAPPENED (PINS 1-17)", font=f_sec_hdr, fill=NAVY)
-    map_box = (12, 709, 594, 946)
+    map_count_label = "47 STORIES · 7 REGIONS"
+    map_count_label_w = draw.textlength(map_count_label, font=f_tag)
+    draw.text((594 - map_count_label_w, 695), map_count_label, font=f_tag, fill=NAVY)
+    map_box = (12, 730, 594, 946)
     draw.rectangle(map_box, fill=MAP_SEA, outline=MAP_BORDER, width=1)
     # Faint graticule
     for lon in range(-150, 180, 30):
@@ -824,7 +830,7 @@ def render() -> None:
     # Continents
     for poly in CONTINENTS:
         pts = [proj_map(lon, lat, map_box) for lon, lat in poly]
-        draw.polygon(pts, fill=MAP_LAND, outline=MAP_BORDER)
+        draw.polygon(pts, fill=MAP_LAND, outline=MAP_COAST)
 
     # Numbered pins 1-17
     pins = [
@@ -848,28 +854,34 @@ def render() -> None:
     ]
     # Tiny deterministic display nudges ONLY in pixel space where pins < 12px apart so digits don't collide
     pixel_nudges = {
-        16: (-7, -4),
-        8: (0, -7),
-        2: (7, -3),
-        17: (4, 6),
+        # Separate nearby Europe and East Asia pins so the larger markers stay legible.
+        16: (-17, 14),
+        8: (-12, -13),
+        2: (12, -14),
+        17: (15, 14),
+        7: (-8, -5),
+        15: (8, 5),
         13: (-5, 3),
         14: (6, -3),
     }
     for num, lon, lat, reg in pins:
         px, py = proj_map(lon, lat, map_box)
+        anchor = (px, py)
         dx, dy = pixel_nudges.get(num, (0, 0))
         px += dx
         py += dy
-        r = 6
+        if dx or dy:
+            draw.line([anchor, (px, py)], fill="#576777", width=1)
+        r = 10
         draw.ellipse([px - r - 1, py - r - 1, px + r + 1, py + r + 1], fill="#FFFFFF")
         draw.ellipse([px - r, py - r, px + r, py + r], fill=REGION_COLORS[reg])
         s_num = str(num)
-        nw = draw.textlength(s_num, font=f_dot)
-        draw.text((px - nw / 2, py - 4.5), s_num, font=f_dot, fill="#FFFFFF")
+        nw = draw.textlength(s_num, font=f_map_dot)
+        draw.text((px - nw / 2, py - 5.5), s_num, font=f_map_dot, fill="#FFFFFF")
 
     # Small Europe zoom inset in empty South Pacific (x 18..134, y 842..940) for crystal phone readability
     inset = (18, 842, 134, 940)
-    draw.rectangle(inset, fill="#D0E4F0", outline=NAVY, width=1)
+    draw.rectangle(inset, fill=MAP_SEA, outline=MAP_BORDER, width=1)
     draw.rectangle([inset[0], inset[1], inset[2], inset[1] + 13], fill=NAVY)
     draw.text((inset[0] + 4, inset[1] + 2), "EUROPE DETAIL", font=f_tag, fill="#FFFFFF")
     eur_box = (inset[0], inset[1] + 13, inset[2], inset[3])
@@ -881,7 +893,7 @@ def render() -> None:
             )
             for lon, lat in poly
         ]
-        draw.polygon(epts, fill=MAP_LAND, outline=MAP_BORDER)
+        draw.polygon(epts, fill=MAP_LAND, outline=MAP_COAST)
     for num, lon, lat, reg in [(16, -3.5, 52.5, "Europe"), (8, -0.1, 51.5, "Europe"), (2, 4.4, 50.8, "Europe"), (17, 6.1, 46.2, "Global")]:
         ex = int(eur_box[0] + (lon + 10) / 22 * (eur_box[2] - eur_box[0]))
         ey = int(eur_box[1] + (59 - lat) / 16 * (eur_box[3] - eur_box[1]))
@@ -901,40 +913,68 @@ def render() -> None:
     draw.text((604, 693), "ALSO ON 26 NOVEMBER", font=f_sec_hdr, fill=NAVY)
     draw.line([(604, 707), (1014, 707)], fill=NAVY, width=1)
     also_items = [
-        "1. AAA: 81.5M US travelers; streak ends.",
-        "2. NFL tripleheader preview (after cutoff).",
-        "3. US stock & bond markets closed.",
-        "4. American waives fees at 9 NE airports.",
-        "5. Asia up: Nikkei +0.9%, Taiex +2.5%.",
-        "6. Gold $3,601; BTC $60.8k; Brent $95.",
-        "7. NFL Wed: Rams beat Packers 26-13.",
-        "8. India marks 77th Constitution Day.",
-        "9. Indonesia names PT BSJ in AML probe.",
-        "10. BMKG: heavy rain in 12 ID regions.",
-        "11. Gordon Ramsay to host Top Gear.",
-        "12. Libertadores: Palmeiras-Estudiantes.",
-        "13. Amnesty urges Tigray shooting probe.",
-        "14. Kenya targets 20,000 bpd oil output.",
-        "15. FAA: 417k flights, 16-year high.",
-        "16. NBC airs 2025 parade replay today.",
-        "17. Ukraine: 167 battles; 2,319 RU losses.",
-        "18. Sudan rejects Ethiopia peace talks.",
-        "19. China extends rare-earth curb pause.",
-        "20. EU summit: no deal expected today.",
-        "21. Macy's: 1st weather delay in 100 yrs.",
-        "22. US outages hit 260k-440k customers.",
-        "23. Gaza cumulative toll hits 74,746+.",
-        "24. Congo Ebola: 5,904 dead of 12,021.",
-        "25. Bangchak: 120k bpd refinery all shut.",
-        "26. Brazil food +1.51%; tomatoes +38.9%.",
-        "27. Sinner: knee op; 3-month recovery.",
-        "28. Virgin offered 17-28.9% 3-yr pay rise.",
-        "29. Bank of Korea's 3rd rate hike of 2026.",
-        "30. Chess: 1-1; Game 3 starts at cutoff.",
+        ("Americas", "1. AAA: 81.5M US travelers; streak ends."),
+        ("Americas", "2. NFL tripleheader preview (after cutoff)."),
+        ("Americas", "3. US stock & bond markets closed."),
+        ("Americas", "4. American waives fees at 9 NE airports."),
+        ("Asia", "5. Asia up: Nikkei +0.9%, Taiex +2.5%."),
+        ("Global", "6. Gold $3,601; BTC $60.8k; Brent $95."),
+        ("Americas", "7. NFL Wed: Rams beat Packers 26-13."),
+        ("Asia", "8. India marks 77th Constitution Day."),
+        ("Asia", "9. Indonesia names PT BSJ in AML probe."),
+        ("Asia", "10. BMKG: heavy rain in 12 ID regions."),
+        ("Global", "11. Gordon Ramsay to host Top Gear."),
+        ("Global", "12. Libertadores: Palmeiras-Estudiantes."),
+        ("Africa", "13. Amnesty urges Tigray shooting probe."),
+        ("Africa", "14. Kenya targets 20,000 bpd oil output."),
+        ("Americas", "15. FAA: 417k flights, 16-year high."),
+        ("Americas", "16. NBC airs 2025 parade replay today."),
+        ("Europe", "17. Ukraine: 167 battles; 2,319 RU losses."),
+        ("Africa", "18. Sudan rejects Ethiopia peace talks."),
+        ("Asia", "19. China extends rare-earth curb pause."),
+        ("Europe", "20. EU summit: no deal expected today."),
+        ("Americas", "21. Macy's: 1st weather delay in 100 yrs."),
+        ("Americas", "22. US outages hit 260k-440k customers."),
+        ("Middle East", "23. Gaza cumulative toll hits 74,746+."),
+        ("Africa", "24. Congo Ebola: 5,904 dead of 12,021."),
+        ("Asia", "25. Bangchak: 120k bpd refinery all shut."),
+        ("Americas", "26. Brazil food +1.51%; tomatoes +38.9%."),
+        ("Oceania", "27. Sinner: knee op; 3-month recovery."),
+        ("Oceania", "28. Virgin offered 17-28.9% 3-yr pay rise."),
+        ("Asia", "29. Bank of Korea's 3rd rate hike of 2026."),
+        ("Global", "30. Chess: 1-1; Game 3 starts at cutoff."),
     ]
+    story_region_counts = Counter(ld["region"] for ld in leads)
+    story_region_counts.update(tile[1] for tile in tiles)
+    story_region_counts.update(reg for reg, _ in also_items)
+    story_total = len(leads) + len(tiles) + len(also_items)
+    expected_region_counts = {
+        "Americas": 12,
+        "Europe": 6,
+        "Middle East": 3,
+        "Asia": 11,
+        "Africa": 6,
+        "Oceania": 4,
+        "Global": 5,
+    }
+    if story_total != 47 or story_region_counts != expected_region_counts:
+        raise ValueError("Story total or regional breakdown does not match the verified data.")
+
+    strip_box = (12, 710, 594, 727)
+    draw.rectangle(strip_box, fill="#F1ECE0", outline=CARD_BORDER, width=1)
+    segment_w = (strip_box[2] - strip_box[0]) / len(REGION_ORDER)
+    for i, reg in enumerate(REGION_ORDER):
+        sx0 = strip_box[0] + i * segment_w
+        sx1 = strip_box[0] + (i + 1) * segment_w
+        if i:
+            draw.line([(int(sx0), strip_box[1] + 2), (int(sx0), strip_box[3] - 2)], fill=CARD_BORDER, width=1)
+        label = fit_single_line(draw, f"{reg.upper()} {story_region_counts[reg]}", f_tag, segment_w - 4)
+        label_w = draw.textlength(label, font=f_tag)
+        draw.text(((sx0 + sx1 - label_w) / 2, 714), label, font=f_tag, fill=REGION_COLORS[reg])
+
     col1_x, col2_x = 604, 812
     col_max_w = 202
-    for idx_a, txt in enumerate(also_items):
+    for idx_a, (_, txt) in enumerate(also_items):
         ax = col1_x if idx_a < 15 else col2_x
         ay = 711 + (idx_a % 15) * 15.5
         clean = fit_single_line(draw, txt, f_also, col_max_w)
